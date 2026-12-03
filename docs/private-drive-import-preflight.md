@@ -33,3 +33,9 @@ Lite 目前沒有可用於此測試的 Drive OAuth client 設定。上傳與讀�
 由測試檔建立原生 Google 試算表，並把第二個合成批次附加至同一份試算表；再次核對權限只限擁有者。由現有連接器讀回的兩批（各 3 段、30 筆）均經 `decodePrivateInboxBatch` 校驗並還原。測試包含分段亂序、相同分段重送、缺段、衝突分段、雜湊不同、非法 JSON、非 v8、重匯新增零筆。重跑本機測試：`node --test tests/private-inbox-preflight.node.mjs`。
 
 這次只加入不連網的解碼模組和測試，沒有改網站入口。兩批真實連接器往返不是兩個 OAuth 應用各自獨立授權的證明；正式下一步是在獨立測試來源配置 Lite 專用 OAuth Web client，使用單檔授權，在 iPhone Safari 驗證讀取與撤銷後拒絕。未啟用自動匯入。
+
+## 本機 Google OAuth 取件驗證頁
+
+從此分支執行 `npm ci`，接著執行 `npm run dev -- --host localhost --port 5173 --strictPort`，開啟 `http://localhost:5173/test-ai-code/tests/fixtures/private-inbox-oauth/`。Vite 路由與解碼模組成功回傳。預覽不進正式建置入口，不可用正式或私人日誌來代替兩批合成資料。
+
+需要同一個測試專案的 Web Client ID、專案編號、限制來源為 `http://localhost:5173/*` 且只允許 Google Picker API 的 API key，以及指定測試試算表 ID。只在測試頁輸入，不寫入配置檔、儲存區或版本庫。測試帳號經 Google Popup 使用 `drive.file`，選擇指定的私人試算表後，才發單次 Sheets 讀取請求；頁面只報告筆數、不寫入 Lite。正式獨立授權的取件與撤回驗證仍未完成。
