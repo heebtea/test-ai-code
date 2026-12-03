@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import process from "node:process";
 import { test } from "node:test";
 import { mergeWithoutDeletedRecords } from "../src/day-records.js";
 import { decodePrivateInboxBatch } from "../src/private-inbox-decode.js";
