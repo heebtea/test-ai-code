@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Lite 私人收件簿 · 本機測試</title>
+<style>
+body{max-width:40rem;margin:3rem auto;padding:0 1rem;background:#f4f6fa;color:#16233c;font:16px/1.55 system-ui}
+main{border-radius:1rem;padding:1.5rem;background:#fff;box-shadow:0 4px 24px #16233c15}
+label,input{display:block;width:100%;box-sizing:border-box}
+input,button{font:inherit;padding:.6rem;border:1px solid #7686a4;border-radius:.5rem}
+label{margin:.7rem 0}button{background:#25487e;color:white;margin-right:.5rem}
+small{display:block} #status{min-height:3em;white-space:pre-wrap}
+</style>
+<main>
+<h1>Lite 私人收件簿</h1>
+<p>只在 localhost 測試指定的合成資料收件簿。此頁不匯入、不改日報，也不保存授權資料。</p>
+<form id="config" autocomplete="off">
+<label>OAuth 用戶端 ID<input id="client" required spellcheck="false"></label>
+<label>Google Cloud 專案編號<input id="project" required inputmode="numeric"></label>
+<label>Picker API 金鑰（只在本頁輸入）<input id="key" type="password" required></label>
+<label>私人測試試算表 ID<input id="sheet" required spellcheck="false"></label>
+<button id="run" type="submit" disabled>授權並選取測試收件簿</button>
+<button id="revoke" type="button" disabled>撤回本次 Google 授權</button>
+</form>
+<p id="status" role="status">正在載入 Google 元件…</p>
+</main>
+<script defer src="https://accounts.google.com/gsi/client"></script>
+<script defer src="https://apis.google.com/js/api.js"></script>
+<script type="module" src="./probe.js"></script>
+</html>
