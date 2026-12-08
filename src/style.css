@@ -1113,3 +1113,15 @@ dialog p {
 .day-category-counts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .35rem 1rem; }
 #day-dialog .dialog-actions { flex-wrap: wrap; }
 #day-dialog [data-day-cancel] { white-space: nowrap; }
+
+.json-import-notes {
+  max-height: 14rem;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.json-import-optin { display: flex; align-items: center; gap: 10px; }
+.json-import-optin input { width: auto; }
+.json-import-metrics { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 8px; }
+.json-import-metrics dd { margin: 0; overflow-wrap: anywhere; }
+.json-import-metrics small { display: block; }

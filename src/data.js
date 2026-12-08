@@ -1,3 +1,4 @@
+import { recordIssue } from "./record-issue.js";
 import { statKeys, statVersion, validateStatFields } from "./stat-fields.js";
 import { assertWritable } from "./storage-guard.js";
 export const RECORD_VERSIONS = Object.freeze([2, 3, 4, 5, 6, 7, 8]);
@@ -61,33 +62,36 @@ const statuses = {
   beverage: ["未確認", "已購買", "飲用中", "已飲用"],
 };
 export { statuses };
-export function validateRecord(r) {
-  if (!r || typeof r !== "object" || Array.isArray(r))
-    throw Error("紀錄格式錯誤");
-  const allowed = [
+export function allowedRecordKeys(type) {
+  return [
     "id",
-    ...statKeys(r.type),
+    ...statKeys(type),
     "date",
     "type",
     "status",
     "note",
     "time",
-    ...Object.keys(fields[r.type] || {}),
-    ...(r.type === "coffee" ? ["payment"] : []),
-    ...(r.type === "coffee" ? ["purchaseDate", "startTime", "endTime"] : []),
-    ...(r.type === "event" ? ["name"] : []),
-    ...(r.type === "sleep" ? ["core", "awake", "segments"] : []),
-    ...(r.type === "water" ? ["capacity", "startTime", "endTime"] : []),
-    ...(r.type === "draft" ? ["classification", "payload", "source"] : []),
-    ...(r.type === "beverage" ? ["name", "paid", "paymentDate", "startTime", "endTime"] : []),
-    ...(r.type === "journal"
+    ...Object.keys(Object.hasOwn(fields, type) ? fields[type] : {}),
+    ...(type === "coffee" ? ["payment"] : []),
+    ...(type === "coffee" ? ["purchaseDate", "startTime", "endTime"] : []),
+    ...(type === "event" ? ["name"] : []),
+    ...(type === "sleep" ? ["core", "awake", "segments"] : []),
+    ...(type === "water" ? ["capacity", "startTime", "endTime"] : []),
+    ...(type === "draft" ? ["classification", "payload", "source"] : []),
+    ...(type === "beverage" ? ["name", "paid", "paymentDate", "startTime", "endTime"] : []),
+    ...(type === "journal"
       ? ["theme", "highlight", "wellbeing", "mood", "todo"]
       : []),
-    ...(r.type === "meal"
+    ...(type === "meal"
       ? ["name", "paid", "paymentDate", "orderDate", "startTime", "endTime"]
       : []),
-    ...(r.type === "sunlight" ? ["source"] : []),
+    ...(type === "sunlight" ? ["source"] : []),
   ];
+}
+export function validateRecord(r) {
+  if (!r || typeof r !== "object" || Array.isArray(r))
+    throw Error("紀錄格式錯誤");
+  const allowed = allowedRecordKeys(r.type);
   if (
     Object.keys(r).some((k) => !allowed.includes(k)) ||
     typeof r.id !== "string" ||
@@ -105,8 +109,8 @@ export function validateRecord(r) {
   )
     throw Error("文字或時間格式無效");
   if (r.type === "draft") {
-    if (typeof r.classification !== "string" || !["sleep","activity","sunlight","meal","coffee","water","spending","event","journal","beverage","unclassified"].includes(r.classification) || typeof r.payload !== "string" || r.payload.length > 10000 || typeof r.source !== "string" || r.source.length > 500) throw Error("草稿格式無效");
-    try { const p = JSON.parse(r.payload); if (!p || typeof p !== "object" || Array.isArray(p)) throw Error(); } catch { throw Error("草稿內容無效"); }
+    if (typeof r.classification !== "string" || !["sleep","activity","sunlight","meal","coffee","water","spending","event","journal","beverage","unclassified"].includes(r.classification) || typeof r.payload !== "string" || r.payload.length > 10000 || typeof r.source !== "string" || r.source.length > 500) throw recordIssue("草稿格式無效", "classification", "payload", "source");
+    try { const p = JSON.parse(r.payload); if (!p || typeof p !== "object" || Array.isArray(p)) throw Error(); } catch { throw recordIssue("草稿內容無效", "payload"); }
   }
   if (
     r.type === "journal" &&
@@ -117,7 +121,7 @@ export function validateRecord(r) {
         v.trim(),
       ))
   )
-    throw Error("請填寫小誌內容，每個欄位最多 500 字");
+    throw recordIssue("請填寫小誌內容，每個欄位最多 500 字", "theme", "highlight", "wellbeing", "mood", "todo", "note");
   validateStatFields(r, validDate);
   const timeValid = (v) =>
     typeof v === "string" && (v === "" || /^([01]\d|2[0-3]):[0-5]\d$/.test(v));
@@ -128,44 +132,44 @@ export function validateRecord(r) {
       r.name.length > 100 ||
       !r.time)
   )
-    throw Error("事件請填名稱及時間");
+    throw recordIssue("事件請填名稱及時間", "name", "time");
   if (
     r.type === "coffee" &&
     ((r.startTime !== undefined && !timeValid(r.startTime)) ||
       (r.endTime !== undefined && !timeValid(r.endTime)) ||
       (r.startTime && r.endTime && r.endTime < r.startTime))
   )
-    throw Error("咖啡時間無效或結束早於開始");
+    throw recordIssue("咖啡時間無效或結束早於開始", "startTime", "endTime");
   if (r.type === "sleep") {
     for (const key of ["core", "awake"]) {
       const v = r[key];
-      if (v !== undefined && v !== null && (!Number.isInteger(v) || v < 0 || v > 1440)) throw Error("睡眠階段分鐘數無效：" + key);
+      if (v !== undefined && v !== null && (!Number.isInteger(v) || v < 0 || v > 1440)) throw recordIssue("睡眠階段分鐘數無效：" + key, key);
     }
-    if (r.core !== undefined && r.core !== null && r.minutes !== null && r.deep !== null && r.rem !== null && r.core + r.deep + r.rem > r.minutes) throw Error("核心、深睡與 REM 合計不能超過總睡眠");
+    if (r.core !== undefined && r.core !== null && r.minutes !== null && r.deep !== null && r.rem !== null && r.core + r.deep + r.rem > r.minutes) throw recordIssue("核心、深睡與 REM 合計不能超過總睡眠", "core", "deep", "rem", "minutes");
     if (r.segments !== undefined) {
-      if (!Array.isArray(r.segments) || r.segments.length > 500) throw Error("睡眠分段格式無效");
+      if (!Array.isArray(r.segments) || r.segments.length > 500) throw recordIssue("睡眠分段格式無效", "segments");
       const chronological = [];
       for (const s of r.segments) {
-        if (!s || typeof s !== "object" || Array.isArray(s) || Object.keys(s).length !== 3 || !["start", "end", "stage"].every((k) => Object.hasOwn(s, k)) || !["awake", "rem", "core", "deep"].includes(s.stage)) throw Error("睡眠分段格式無效");
+        if (!s || typeof s !== "object" || Array.isArray(s) || Object.keys(s).length !== 3 || !["start", "end", "stage"].every((k) => Object.hasOwn(s, k)) || !["awake", "rem", "core", "deep"].includes(s.stage)) throw recordIssue("睡眠分段格式無效", "segments");
         const timeFormat = /^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$/;
-        if (typeof s.start !== "string" || typeof s.end !== "string" || !timeFormat.test(s.start) || !timeFormat.test(s.end)) throw Error("睡眠分段須使用含時區的 ISO 時間");
+        if (typeof s.start !== "string" || typeof s.end !== "string" || !timeFormat.test(s.start) || !timeFormat.test(s.end)) throw recordIssue("睡眠分段須使用含時區的 ISO 時間", "segments");
         const a = Date.parse(s.start), b = Date.parse(s.end);
-        if (!Number.isFinite(a) || !Number.isFinite(b) || b <= a || b - a > 86400000) throw Error("睡眠分段時間無效");
+        if (!Number.isFinite(a) || !Number.isFinite(b) || b <= a || b - a > 86400000) throw recordIssue("睡眠分段時間無效", "segments");
         chronological.push({ a, b });
       }
       chronological.sort((a, b) => a.a - b.a);
-      if (chronological.some((s, i) => i > 0 && s.a < chronological[i - 1].b)) throw Error("睡眠分段不能互相重疊");
+      if (chronological.some((s, i) => i > 0 && s.a < chronological[i - 1].b)) throw recordIssue("睡眠分段不能互相重疊", "segments");
     }
   }
   if (r.type === "water") {
-    if (r.capacity !== undefined && r.capacity !== null && (!Number.isInteger(r.capacity) || r.capacity < 0 || r.capacity > 100000)) throw Error("裝水容量無效");
-    if ((r.startTime !== undefined && !timeValid(r.startTime)) || (r.endTime !== undefined && !timeValid(r.endTime)) || (r.startTime && r.endTime && r.endTime < r.startTime)) throw Error("飲水時間無效");
-    if (r.status === "飲用中" && r.volume !== null) throw Error("飲用中請只填裝水容量；已喝水量待喝完再填");
+    if (r.capacity !== undefined && r.capacity !== null && (!Number.isInteger(r.capacity) || r.capacity < 0 || r.capacity > 100000)) throw recordIssue("裝水容量無效", "capacity");
+    if ((r.startTime !== undefined && !timeValid(r.startTime)) || (r.endTime !== undefined && !timeValid(r.endTime)) || (r.startTime && r.endTime && r.endTime < r.startTime)) throw recordIssue("飲水時間無效", "startTime", "endTime");
+    if (r.status === "飲用中" && r.volume !== null) throw recordIssue("飲用中請只填裝水容量；已喝水量待喝完再填", "volume", "status");
   }
   if (r.type === "beverage") {
-    if (typeof r.name !== 'string' || !r.name.trim() || r.name.length>100 || ![true,false,null].includes(r.paid) || !(r.paymentDate===null || validDate(r.paymentDate)) || !timeValid(r.startTime) || !timeValid(r.endTime)) throw Error('飲品名稱、付款或時間格式無效');
-    if(r.paid !== true && r.paymentDate !== null)throw Error('未付款或未確認付款時，付款日期請留空');
-    if(r.startTime && r.endTime && r.endTime < r.startTime)throw Error('結束時間不可早於開始時間');
+    if (typeof r.name !== 'string' || !r.name.trim() || r.name.length>100 || ![true,false,null].includes(r.paid) || !(r.paymentDate===null || validDate(r.paymentDate)) || !timeValid(r.startTime) || !timeValid(r.endTime)) throw recordIssue("飲品名稱、付款或時間格式無效", "name", "paid", "paymentDate", "startTime", "endTime");
+    if(r.paid !== true && r.paymentDate !== null)throw recordIssue("未付款或未確認付款時，付款日期請留空", "paid", "paymentDate");
+    if(r.startTime && r.endTime && r.endTime < r.startTime)throw recordIssue("結束時間不可早於開始時間", "startTime", "endTime");
   }
   if (r.type === "meal") {
     if (
@@ -178,24 +182,24 @@ export function validateRecord(r) {
       !timeValid(r.startTime) ||
       !timeValid(r.endTime)
     )
-      throw Error("餐點名稱、付款或用餐時間格式無效");
+      throw recordIssue("餐點名稱、付款或用餐時間格式無效", "name", "paid", "paymentDate", "orderDate", "startTime", "endTime");
     if (r.paid !== true && r.paymentDate !== null)
-      throw Error("未付款或未確認付款時，付款日期請留空");
+      throw recordIssue("未付款或未確認付款時，付款日期請留空", "paid", "paymentDate");
     if (r.startTime && r.endTime && r.endTime < r.startTime)
-      throw Error("結束時間不可早於開始時間；跨日請分筆記錄");
+      throw recordIssue("結束時間不可早於開始時間；跨日請分筆記錄", "startTime", "endTime");
   }
   if (
     r.type === "sunlight" &&
     (typeof r.source !== "string" || r.source.length > 100)
   )
-    throw Error("日照來源格式無效");
+    throw recordIssue("日照來源格式無效", "source");
   if (
     r.type === "coffee" &&
     r.purchaseDate !== undefined &&
     r.purchaseDate !== null &&
     !validDate(r.purchaseDate)
   )
-    throw Error("購買日期無效");
+    throw recordIssue("購買日期無效", "purchaseDate");
   for (const [k, max] of Object.entries(fields[r.type]))
     if (
       r[k] !== null &&
@@ -207,17 +211,17 @@ export function validateRecord(r) {
         (k === "amount" &&
           Math.abs(r[k] * 100 - Math.round(r[k] * 100)) > 0.00001))
     )
-      throw Error("數值無效：" + k);
+      throw recordIssue("數值無效：" + k, k);
   if (r.type === "coffee" && !["purchase", "voucher"].includes(r.payment))
-    throw Error("付款方式無效");
+    throw recordIssue("付款方式無效", "payment");
   if (r.type === "coffee" && r.payment === "voucher" && r.amount !== null)
-    throw Error("兌換券不在咖啡紀錄重複記帳，金額請留空");
+    throw recordIssue("兌換券不在咖啡紀錄重複記帳，金額請留空", "payment", "amount");
   if (
     r.type === "sleep" &&
     r.minutes !== null &&
     (r.deep ?? 0) + (r.rem ?? 0) > r.minutes
   )
-    throw Error("深睡與 REM 合計不能超過總睡眠");
+    throw recordIssue("深睡與 REM 合計不能超過總睡眠", "deep", "rem", "minutes");
   if (
     !Object.keys(fields[r.type]).some((k) => r[k] !== null) &&
     r.type !== "meal" &&

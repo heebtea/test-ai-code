@@ -1,3 +1,4 @@
+import { recordIssue } from "./record-issue.js";
 // Optional record metadata shared by the editor, backups, and statistics.
 export const quantities = [
   "quantity",
@@ -56,20 +57,20 @@ export function validateStatFields(r, validDate) {
       r[k] !== null &&
       (!Number.isFinite(r[k]) || r[k] < 0 || r[k] > 1000000)
     )
-      throw Error("數量無效：" + k);
+      throw recordIssue("數量無效：" + k, k);
   if (
     r.quantity != null &&
     quantities.slice(1).every((k) => r[k] != null) &&
     r.consumedQuantity + r.familyQuantity + r.remainingQuantity >
       r.quantity + 0.000001
   )
-    throw Error("本人、他人及剩餘份量超過購買總量");
+    throw recordIssue("本人、他人及剩餘份量超過購買總量", "quantity", "consumedQuantity", "familyQuantity", "remainingQuantity");
   for (const [k, max] of [
     ["unit", 20],
     ["provenance", 500],
   ])
     if (r[k] !== undefined && (typeof r[k] !== "string" || r[k].length > max))
-      throw Error("來源或單位無效");
+      throw recordIssue("來源或單位無效", k);
   for (const key of ["updatedAt", "correctedAt"])
     if (
       r[key] !== undefined &&
@@ -77,26 +78,26 @@ export function validateStatFields(r, validDate) {
         !/^\d{4}-\d{2}-\d{2}T.*Z$/.test(r[key]) ||
         !Number.isFinite(Date.parse(r[key])))
     )
-      throw Error("修改或補正時間無效");
+      throw recordIssue("修改或補正時間無效", key);
   if (
     r.transactionKind !== undefined &&
     (r.type !== "spending" ||
       !["purchase", "refund", "reimbursement"].includes(r.transactionKind))
   )
-    throw Error("交易種類無效");
+    throw recordIssue("交易種類無效", "transactionKind");
   if (r.mealType !== undefined && !Object.hasOwn(mealTypes, r.mealType))
-    throw Error("餐別無效");
+    throw recordIssue("餐別無效", "mealType");
   if (r.orderStatus !== undefined && !Object.hasOwn(orderStates, r.orderStatus))
-    throw Error("選購狀態無效");
+    throw recordIssue("選購狀態無效", "orderStatus");
   if (
     r.type === "spending" &&
     r.paymentDate !== undefined &&
     r.paymentDate !== null &&
     !validDate(r.paymentDate)
   )
-    throw Error("付款日期無效");
+    throw recordIssue("付款日期無效", "paymentDate");
   if (r.type === "spending" && r.status !== "已付款" && r.paymentDate != null)
-    throw Error("未付款時請勿填付款日期");
+    throw recordIssue("未付款時請勿填付款日期", "status", "paymentDate");
   if (r.type === "activity") {
     for (const k of ["startTime", "endTime"])
       if (
@@ -104,9 +105,9 @@ export function validateStatFields(r, validDate) {
         (typeof r[k] !== "string" ||
           (r[k] !== "" && !/^([01]\d|2[0-3]):[0-5]\d$/.test(r[k])))
       )
-        throw Error("活動時間格式無效");
+        throw recordIssue("活動時間格式無效", k);
     if (r.startTime && r.endTime && r.endTime <= r.startTime)
-      throw Error("活動結束需晚於開始；跨日請分筆");
+      throw recordIssue("活動結束需晚於開始；跨日請分筆", "startTime", "endTime");
   }
 }
 // These controls only populate explicit user input; opening a form does not write a record.
