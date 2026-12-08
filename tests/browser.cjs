@@ -139,6 +139,7 @@ process.on("exit", () => server.kill());
     await page.waitForFunction(() =>
       document.querySelector("#message").textContent.includes("匯入失敗"),
     );
+    await page.locator("#no").click(); // Close invalid-import diagnostics before continuing.
     assert.equal(
       await page.evaluate(
         () =>

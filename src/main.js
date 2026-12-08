@@ -6,7 +6,9 @@ import { openSleepDetail } from "./sleep-detail.js";
 import { openMetricDetail, metricTypes, metricDay } from "./metric-detail.js";
 import { exportComplete, previewComplete, applyComplete, recoverComplete, prepareDayBackup, MAX_BACKUP_BYTES } from "./backup.js";
 import { guardedWrite, RESTORE_KEY } from "./storage-guard.js";
-import { deleteDayRecords, hasDayRecovery, mergeWithoutDeletedRecords, restoreDayRecords } from "./day-records.js";
+import { deleteDayRecords, hasDayRecovery, restoreDayRecords } from "./day-records.js";
+import { inspectImport, planImport } from "./import-preflight.js";
+import { showImportPreview } from "./import-ui.js";
 import { openAiShare } from "./ai-share.js";
 import { recognizeCard } from "./ocr.js";
 import { planReviewBatch } from "./ocr-review.js";
@@ -42,7 +44,6 @@ import {
   sum,
   cashflow,
   liquidIntake,
-  parseBackup,
 } from "./data.js";
 const app = document.querySelector("#app");
 const names = {
@@ -155,6 +156,7 @@ function save(next) {
   if (JSON.stringify(current) !== JSON.stringify(data))
     throw Error("另一分頁已更新資料，請重新整理後再操作");
   const updated = typeof next === "function" ? next(current) : next;
+  if (updated === current) return;
   persist(storage, updated);
   data = updated;
   syncUI.changed();
@@ -382,20 +384,29 @@ function render() {
     if (!file) return;
     try {
       if (file.size > 10000000) throw Error("檔案過大");
-      const incoming = parseBackup(await file.text());
-      const preview = mergeWithoutDeletedRecords(data, incoming, readSyncState(storage));
-      confirmAction(
-        `匯入 ${incoming.records.length} 筆：新增 ${preview.added} 筆、衝突 ${preview.conflicts} 筆（保留本機版本）、略過 ${preview.skipped} 筆已刪除的紀錄。相同 ID 不重複加入；不刪除或覆寫任何現有紀錄。建議先匯出備份。`,
-        async () => {
+      const inspection = inspectImport(await file.text());
+      if (inspection.errors.length)
+        document.querySelector("#message").textContent = "匯入失敗：請檢查逐筆驗證結果，未寫入任何紀錄。";
+      const snapshot = storage.getItem(STORAGE_KEY);
+      const current = loadRecords(storage);
+      const syncState = readSyncState(storage);
+      showImportPreview(document.querySelector("#confirm"), {
+        ...inspection, current, syncState, names, selectedDate: date,
+        onConfirm: async (approved, reviewed) => {
           let result;
-          await save((current) => {
-            result = mergeWithoutDeletedRecords(current, incoming, readSyncState(storage));
+          await save((latest) => {
+            if (storage.getItem(STORAGE_KEY) !== snapshot)
+              throw Error("本機紀錄已更新，請重新選檔預覽");
+            result = planImport(latest, inspection.incoming, readSyncState(storage), approved);
+            if (result.entries.some((entry, i) => entry.state !== reviewed.entries[i].state))
+              throw Error("刪除或同步狀態已變更，請重新選檔預覽");
             return result.data;
           });
-          message = `已新增 ${result.added} 筆，保留 ${result.conflicts} 筆本機衝突版本。${result.skipped ? `略過 ${result.skipped} 筆已刪除的紀錄。` : ""}`;
+          const { added, corrected, unchanged, conflict, eligible, skipped } = result.counts;
+          message = `新增 ${added} 筆、補正 ${corrected} 筆、相同 ${unchanged} 筆、保留本機 ${conflict + eligible} 筆、略過 ${skipped} 筆已刪除的紀錄。`;
           render();
         },
-      );
+      });
     } catch (err) {
       message = "匯入失敗：" + err.message;
       render();
